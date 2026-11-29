@@ -22,6 +22,7 @@ import {
   subscribeToDataUpdates,
 } from '@/lib/db.client';
 import { normalizeTitle } from '@/lib/normalizeTitle';
+import { attachPlayGestures } from '@/lib/playGestures';
 import { SearchResult } from '@/lib/types';
 import { getVideoResolutionFromM3u8, processImageUrl } from '@/lib/utils';
 
@@ -224,6 +225,8 @@ function PlayPageClient() {
 
   const artPlayerRef = useRef<any>(null);
   const artRef = useRef<HTMLDivElement | null>(null);
+  // 全屏手势（音量 / 亮度）的解绑函数
+  const gestureCleanupRef = useRef<(() => void) | null>(null);
 
   // TvNavigation 会在挂载时给 <html>/<body> 加 tv-mode，这里跟着切换电视端布局
   useEffect(() => {
@@ -1397,6 +1400,8 @@ function PlayPageClient() {
 
     // WebKit浏览器或首次创建：销毁之前的播放器实例并创建新的
     if (artPlayerRef.current) {
+      gestureCleanupRef.current?.();
+      gestureCleanupRef.current = null;
       if (artPlayerRef.current.video && artPlayerRef.current.video.hls) {
         artPlayerRef.current.video.hls.destroy();
       }
@@ -1600,6 +1605,10 @@ function PlayPageClient() {
         ],
       });
 
+      // 全屏手势：右半屏上下滑调音量、左半屏上下滑调亮度（模仿腾讯 / 芒果）
+      gestureCleanupRef.current?.();
+      gestureCleanupRef.current = attachPlayGestures(artPlayerRef.current);
+
       // 监听播放器事件
       artPlayerRef.current.on('ready', () => {
         setError(null);
@@ -1798,6 +1807,8 @@ function PlayPageClient() {
   // 当组件卸载时清理定时器
   useEffect(() => {
     return () => {
+      gestureCleanupRef.current?.();
+      gestureCleanupRef.current = null;
       if (saveIntervalRef.current) {
         clearInterval(saveIntervalRef.current);
       }
