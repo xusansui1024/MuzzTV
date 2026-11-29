@@ -280,6 +280,22 @@ div[data-media-provider] video {
   grid-template-columns: auto 1fr !important;
 }
 
+/* 手持设备（手机 / 平板）强制手机版面：
+   横屏平板视口 ≥768px 时 Tailwind 的 md: 会把外壳切成桌面侧边栏布局，
+   这里用 data 标记把外壳改回移动端（顶部栏 + 底部导航），内容区仍按宽度自适应 */
+.handheld-mode [data-desktop-only] {
+  display: none !important;
+}
+
+.handheld-mode [data-mobile-only] {
+  display: block !important;
+}
+
+.handheld-mode [data-layout-grid] {
+  display: flex !important;
+  flex-direction: column !important;
+}
+
 /* 电视端播放页：隐藏 ArtPlayer 自带控制条（那条只有鼠标悬停才好用），
    改用页面底部的遥控条 TvPlayerBar，按钮是原生 button，遥控器直接能选 */
 .tv-mode .art-video-player .art-bottom {

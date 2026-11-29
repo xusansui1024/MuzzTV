@@ -3,7 +3,7 @@
 
 import { useEffect, useRef } from 'react';
 
-import { isTVLayout } from '@/lib/tvMode';
+import { isHandheld, isTVLayout } from '@/lib/tvMode';
 
 /**
  * 电视模式 + 遥控器导航
@@ -26,7 +26,15 @@ export default function TvNavigation() {
 
   useEffect(() => {
     const isTV = isTVLayout();
-    if (!isTV) return;
+    if (!isTV) {
+      // 手机 / 平板：即使屏宽 ≥768（横屏平板）也保留手机版面，
+      // 由 globals.css 里的 .handheld-mode 规则接管，避免窄平板又退回桌面侧边栏布局。
+      if (isHandheld()) {
+        document.documentElement.classList.add('handheld-mode');
+        document.body.classList.add('handheld-mode');
+      }
+      return;
+    }
     document.documentElement.classList.add('tv-mode');
     document.body.classList.add('tv-mode');
 
