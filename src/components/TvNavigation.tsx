@@ -3,9 +3,11 @@
 
 import { useEffect, useRef } from 'react';
 
+import { isTVLayout } from '@/lib/tvMode';
+
 /**
  * 电视模式 + 遥控器导航
- * - 检测 Android TV / Google TV 设备（或 URL 加 ?tv=1 强制开启）
+ * - 检测 Android TV / Google TV 设备（或 URL 加 ?tv=1 强制开启，手机/平板除外）
  * - 方向键移动焦点、OK/Enter 确认、返回键回退、播放键控制播放器
  * - 焦点自动高亮并滚动到可视区域
  * 对现有组件零侵入：自动收集页面上的 a / button / input 等可交互元素，
@@ -15,21 +17,6 @@ import { useEffect, useRef } from 'react';
 const FOCUSABLE_SELECTOR =
   'a[href], button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [data-tv-focusable], [data-tv-control]';
 
-function detectTV(): boolean {
-  if (typeof window === 'undefined') return false;
-  try {
-    if (new URLSearchParams(window.location.search).has('tv')) return true;
-    const ua = navigator.userAgent;
-    return (
-      /Android TV|AFTS|GoogleTV|SMART-TV|Tizen|Web0S|webOS/i.test(ua) ||
-      /(^|; )TV;/i.test(ua) ||
-      /Xbox|PLAYSTATION/i.test(ua)
-    );
-  } catch {
-    return false;
-  }
-}
-
 type Dir = 'left' | 'right' | 'up' | 'down';
 
 const isCard = (el: HTMLElement) => el.hasAttribute('data-tv-focusable');
@@ -38,7 +25,7 @@ export default function TvNavigation() {
   const currentRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
-    const isTV = detectTV();
+    const isTV = isTVLayout();
     if (!isTV) return;
     document.documentElement.classList.add('tv-mode');
     document.body.classList.add('tv-mode');

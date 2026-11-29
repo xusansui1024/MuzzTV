@@ -2,6 +2,8 @@
 
 import { useEffect } from 'react';
 
+import { isTVLayout } from '@/lib/tvMode';
+
 /**
  * 电视端「返回键」统一入口。
  *
@@ -43,11 +45,7 @@ export default function TvBackGuard() {
       ) {
         return true;
       }
-      try {
-        return new URLSearchParams(window.location.search).has('tv');
-      } catch {
-        return false;
-      }
+      return isTVLayout();
     };
 
     const isTyping = (target: HTMLElement | null) => {

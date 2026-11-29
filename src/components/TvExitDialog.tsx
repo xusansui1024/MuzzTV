@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState } from 'react';
 
+import { isTVLayout } from '@/lib/tvMode';
+
 /**
  * 电视端「退出应用」确认框
  * 在主页按返回键不再逐级回退历史，而是直接问一句"退出还是取消"。
@@ -50,11 +52,7 @@ export default function TvExitDialog() {
     ) {
       return true;
     }
-    try {
-      return new URLSearchParams(window.location.search).has('tv');
-    } catch {
-      return false;
-    }
+    return isTVLayout();
   };
 
   if (!open || !inTvMode()) return null;
