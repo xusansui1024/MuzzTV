@@ -85,7 +85,8 @@ export default async function RootLayout({
 
   // --- 强制覆盖逻辑 ---
   siteName = '慕朝朝TV';
-  announcement = '✨发现任何问题,请随时联系✨'; // <--- 输入需要转达的公告
+  announcement =
+    '✨网站新增功能:1.搜索界面输入繁体自动转简体；2.全屏模式下，左边上下滑动调节亮度，右边上下滑动调节音量;✨'; // <--- 输入需要转达的公告
   // 将运行时配置注入到全局 window 对象
   const runtimeConfig = {
     STORAGE_TYPE: process.env.NEXT_PUBLIC_STORAGE_TYPE || 'localstorage',

@@ -2,7 +2,7 @@
 
 'use client';
 
-const CURRENT_VERSION = '20261129105756';
+const CURRENT_VERSION = '20261129111504';
 
 // 版本检查结果枚举
 export enum UpdateStatus {
