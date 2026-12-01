@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { CheckCircle, Heart, Link, PlayCircleIcon } from 'lucide-react';
+import { CheckCircle, Heart, PlayCircleIcon } from 'lucide-react';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
@@ -48,7 +48,6 @@ export default function VideoCard({
   year,
   from,
   currentEpisode,
-  douban_id,
   onDelete,
   rate,
   items,
@@ -63,11 +62,8 @@ export default function VideoCard({
   const isAggregate = from === 'search' && !!items?.length;
   const aggregateData = useMemo(() => {
     if (!isAggregate || !items) return null;
-    const countMap = new Map<string | number, number>();
     const episodeCountMap = new Map<number, number>();
     items.forEach((item) => {
-      if (item.douban_id && item.douban_id !== 0)
-        countMap.set(item.douban_id, (countMap.get(item.douban_id) || 0) + 1);
       const len = item.episodes?.length || 0;
       if (len > 0)
         episodeCountMap.set(len, (episodeCountMap.get(len) || 0) + 1);
@@ -87,7 +83,6 @@ export default function VideoCard({
     };
     return {
       first: items[0],
-      mostFrequentDoubanId: getMostFrequent(countMap),
       mostFrequentEpisodes: getMostFrequent(episodeCountMap) || 0,
     };
   }, [isAggregate, items]);
@@ -96,9 +91,6 @@ export default function VideoCard({
   const actualPoster = aggregateData?.first.poster ?? poster;
   const actualSource = aggregateData?.first.source ?? source;
   const actualId = aggregateData?.first.id ?? id;
-  const actualDoubanId = String(
-    aggregateData?.mostFrequentDoubanId ?? douban_id
-  );
   const actualEpisodes = aggregateData?.mostFrequentEpisodes ?? episodes;
   const actualYear = aggregateData?.first.year ?? year;
   const actualQuery = query || '';
@@ -231,7 +223,6 @@ export default function VideoCard({
         showPlayButton: true,
         showHeart: true,
         showCheckCircle: true,
-        showDoubanLink: false,
         showRating: false,
       },
       favorite: {
@@ -240,7 +231,6 @@ export default function VideoCard({
         showPlayButton: true,
         showHeart: true,
         showCheckCircle: false,
-        showDoubanLink: false,
         showRating: false,
       },
       search: {
@@ -249,7 +239,6 @@ export default function VideoCard({
         showPlayButton: true,
         showHeart: !isAggregate,
         showCheckCircle: false,
-        showDoubanLink: !!actualDoubanId,
         showRating: false,
       },
       douban: {
@@ -258,12 +247,11 @@ export default function VideoCard({
         showPlayButton: true,
         showHeart: false,
         showCheckCircle: false,
-        showDoubanLink: true,
         showRating: !!rate,
       },
     };
     return configs[from] || configs.search;
-  }, [from, isAggregate, actualDoubanId, rate]);
+  }, [from, isAggregate, rate]);
 
   return (
     <div
@@ -334,19 +322,6 @@ export default function VideoCard({
               ? `${currentEpisode}/${actualEpisodes}`
               : actualEpisodes}
           </div>
-        )}
-        {config.showDoubanLink && actualDoubanId && (
-          <a
-            href={`https://movie.douban.com/subject/${actualDoubanId}`}
-            target='_blank'
-            rel='noopener noreferrer'
-            onClick={(e) => e.stopPropagation()}
-            className='absolute top-2 left-2 opacity-0 -translate-x-2 transition-all duration-300 ease-in-out delay-100 group-hover:opacity-100 group-hover:translate-x-0'
-          >
-            <div className='bg-green-500 text-white text-xs font-bold w-7 h-7 rounded-full flex items-center justify-center shadow-md hover:bg-green-600 hover:scale-[1.1] transition-all duration-300 ease-out'>
-              <Link size={16} />
-            </div>
-          </a>
         )}
       </div>
       {config.showProgress && progress !== undefined && (
