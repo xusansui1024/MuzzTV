@@ -14,6 +14,7 @@ import {
   useState,
 } from 'react';
 
+import ContactEntry from './ContactEntry';
 import DownloadEntry from './DownloadEntry';
 import { useSite } from './SiteProvider';
 
@@ -284,8 +285,9 @@ const Sidebar = ({ onToggle, activePath = '/' }: SidebarProps) => {
               </div>
             </div>
 
-            {/* 下载客户端：固定在侧边栏底部，横向居中（和顶部 Logo 对齐） */}
-            <div className='shrink-0 flex justify-center px-2 pb-4 pt-2'>
+            {/* 底部：意见联系（上）+ 下载客户端（下），横向居中 */}
+            <div className='shrink-0 flex flex-col items-center gap-2 px-2 pb-4 pt-2'>
+              <ContactEntry compact={isCollapsed} />
               <DownloadEntry variant='sidebar' compact={isCollapsed} />
             </div>
           </div>

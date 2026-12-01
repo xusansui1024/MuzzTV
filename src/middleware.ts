@@ -182,6 +182,7 @@ function shouldSkipAuth(pathname: string): boolean {
     '/manifest.json',
     '/icons/',
     '/logo.png',
+    '/contact-line.webp',
     '/screenshot.png',
     '/.well-known/',
   ];
