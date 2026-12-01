@@ -16,10 +16,11 @@ export function isHandheld(): boolean {
   if (typeof navigator === 'undefined') return false;
   if ((navigator.maxTouchPoints || 0) <= 1) return false;
   const ua = navigator.userAgent || '';
-  // 触屏笔记本 / Surface / 触屏 Chromebook 属于桌面设备，不能套手机版面
+  // 触屏笔记本 / Surface / 触屏 Chromebook 属于桌面设备，不能套手机版面。
+  // 注意：iPadOS 的 Safari 默认 UA 是 Macintosh，但 iPad 有触控屏，Mac 笔记本没有触屏，
+  // 所以这里不再把 Macintosh 算作桌面 OS，让 iPad 走手机/平板版面。
   const desktopOs =
-    /Windows NT|Macintosh|X11|CrOS/i.test(ua) &&
-    !/Mobile|Tablet|Android/i.test(ua);
+    /Windows NT|X11|CrOS/i.test(ua) && !/Mobile|Tablet|Android/i.test(ua);
   return !desktopOs;
 }
 

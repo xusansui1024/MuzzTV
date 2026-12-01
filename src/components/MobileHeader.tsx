@@ -3,6 +3,7 @@
 import Link from 'next/link';
 
 import { BackButton } from './BackButton';
+import ContactEntry from './ContactEntry';
 import DownloadEntry from './DownloadEntry';
 import { useSite } from './SiteProvider';
 import { ThemeToggle } from './ThemeToggle';
@@ -27,6 +28,7 @@ const MobileHeader = ({ showBackButton = false }: MobileHeaderProps) => {
 
         {/* 右侧按钮 */}
         <div className='flex items-center'>
+          <ContactEntry variant='floating' />
           <DownloadEntry variant='floating' />
           <div className='mobile-theme-slot'>
             <ThemeToggle />
