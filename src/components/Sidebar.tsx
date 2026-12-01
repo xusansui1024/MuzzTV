@@ -257,9 +257,11 @@ const Sidebar = ({ onToggle, activePath = '/' }: SidebarProps) => {
                   const isActive =
                     decodedActive === decodedItemHref ||
                     (decodedActive.startsWith('/douban') &&
-                      decodedActive.includes(`type=${typeMatch}`) &&
-                      tagMatch &&
-                      decodedActive.includes(`tag=${tagMatch}`));
+                      typeMatch &&
+                      (tagMatch
+                        ? decodedActive.includes(`type=${typeMatch}`) &&
+                          decodedActive.includes(`tag=${tagMatch}`)
+                        : decodedActive.includes(`type=${typeMatch}`)));
                   const Icon = item.icon;
                   return (
                     <Link

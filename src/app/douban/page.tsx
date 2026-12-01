@@ -1,7 +1,7 @@
 /* eslint-disable no-console,react-hooks/exhaustive-deps */
 'use client';
 
-import { useSearchParams } from 'next/navigation';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 
 import { getDoubanCategories, getDoubanList } from '@/lib/douban.client';
@@ -35,8 +35,32 @@ const getGroupKey = (item: DisplayItem) => {
     .trim();
 };
 
+// 各分类（电影/剧集/综艺）最近一次所选的筛选条件，存会话存储；
+// 看完影片返回分类页时恢复上次的分区/地区，避免回到默认项。
+const filterKey = (t: string) => `doubanFilter:${t}`;
+
+const defaultPrimary = (t: string) => (t === 'movie' ? '热门' : '');
+const defaultSecondary = (t: string) =>
+  t === 'movie' ? '全部' : t === 'tv' ? 'tv' : t === 'show' ? 'show' : '全部';
+
+const loadSavedFilter = (
+  t: string
+): { primary?: string; secondary?: string } | null => {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = sessionStorage.getItem(filterKey(t));
+    return raw
+      ? (JSON.parse(raw) as { primary?: string; secondary?: string })
+      : null;
+  } catch {
+    return null;
+  }
+};
+
 function DoubanPageClient() {
   const searchParams = useSearchParams();
+  const pathname = usePathname();
+  const router = useRouter();
   const [doubanData, setDoubanData] = useState<DisplayItem[]>([]);
   const [selectedGroup, setSelectedGroup] = useState<DisplayItem | null>(null); // 控制弹窗
   const [loading, setLoading] = useState(false);
@@ -52,38 +76,62 @@ function DoubanPageClient() {
   const tag = searchParams.get('tag') || '';
   const custom = searchParams.get('custom') === 'true';
   const name = searchParams.get('name') || '';
+  // 选中的分区/地区（二级）与电影分类（一级）同步进 URL，返回上页时随地址一并恢复
+  const regionParam = searchParams.get('region') || '';
+  const categoryParam = searchParams.get('category') || '';
 
-  const [primarySelection, setPrimarySelection] = useState<string>(() =>
-    type === 'movie' ? '热门' : ''
-  );
-  const [secondarySelection, setSecondarySelection] = useState<string>(() => {
-    if (type === 'movie') return '全部';
-    if (type === 'tv') return 'tv';
-    if (type === 'show') return 'show';
-    return '全部';
-  });
+  const resolvePrimary = (): string => {
+    if (categoryParam) return categoryParam;
+    const saved = loadSavedFilter(type);
+    return saved?.primary ?? defaultPrimary(type);
+  };
+  const resolveSecondary = (): string => {
+    if (regionParam) return regionParam;
+    const saved = loadSavedFilter(type);
+    return saved?.secondary ?? defaultSecondary(type);
+  };
 
+  const [primarySelection, setPrimarySelection] =
+    useState<string>(resolvePrimary);
+  const [secondarySelection, setSecondarySelection] =
+    useState<string>(resolveSecondary);
+
+  // 切换分类（type）或地址栏参数变化时：URL 参数 > 上次保存 > 默认项。
   useEffect(() => {
     setSelectorsReady(false);
     setLoading(true);
 
-    if (type === 'movie') {
-      setPrimarySelection('热门');
-      setSecondarySelection('全部');
-    } else if (type === 'tv') {
-      setPrimarySelection('');
-      setSecondarySelection('tv');
-    } else if (type === 'show') {
-      setPrimarySelection('');
-      setSecondarySelection('show');
-    } else {
-      setPrimarySelection('');
-      setSecondarySelection('全部');
-    }
+    setPrimarySelection(resolvePrimary());
+    setSecondarySelection(resolveSecondary());
 
     const timer = setTimeout(() => setSelectorsReady(true), 50);
     return () => clearTimeout(timer);
-  }, [type, tag, custom]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [type, tag, custom, categoryParam, regionParam]);
+
+  // 用户改动筛选后写入会话存储，观影返回后仍按所选分区展示。
+  useEffect(() => {
+    if (custom) return;
+    try {
+      sessionStorage.setItem(
+        filterKey(type),
+        JSON.stringify({
+          primary: primarySelection,
+          secondary: secondarySelection,
+        })
+      );
+    } catch {
+      // 存储不可用时忽略，不影响浏览
+    }
+  }, [type, primarySelection, secondarySelection, custom]);
+
+  // 把当前选中项写回地址栏（不刷新页面、不滚动），保证返回/刷新后仍是该分区
+  const syncFilterToUrl = (nextPrimary: string, nextSecondary: string) => {
+    const params = new URLSearchParams(searchParams.toString());
+    if (type === 'movie') params.set('category', nextPrimary);
+    params.set('region', nextSecondary);
+    router.replace(`${pathname}?${params.toString()}`, { scroll: false });
+  };
 
   const getRequestParams = useCallback(
     (pageStart: number) => ({
@@ -305,10 +353,14 @@ function DoubanPageClient() {
                 primarySelection={primarySelection}
                 secondarySelection={secondarySelection}
                 onPrimaryChange={(v) => {
-                  if (v !== primarySelection) setPrimarySelection(v);
+                  if (v === primarySelection) return;
+                  setPrimarySelection(v);
+                  syncFilterToUrl(v, secondarySelection);
                 }}
                 onSecondaryChange={(v) => {
-                  if (v !== secondarySelection) setSecondarySelection(v);
+                  if (v === secondarySelection) return;
+                  setSecondarySelection(v);
+                  syncFilterToUrl(primarySelection, v);
                 }}
               />
             </div>

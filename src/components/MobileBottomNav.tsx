@@ -64,13 +64,18 @@ const MobileBottomNav = ({ activePath }: MobileBottomNavProps) => {
     const decodedActive = decodeURIComponent(currentActive);
     const decodedItemHref = decodeURIComponent(href);
 
-    return (
-      decodedActive === decodedItemHref ||
-      (decodedActive.startsWith('/douban') &&
+    if (decodedActive === decodedItemHref) return true;
+    if (!decodedActive.startsWith('/douban') || !typeMatch) return false;
+
+    // 自定义分类同时带 type 和 tag，需要两者都匹配；
+    // 内置分类（电影/剧集/综艺）只有 type，同 type 即视为激活。
+    if (tagMatch) {
+      return (
         decodedActive.includes(`type=${typeMatch}`) &&
-        tagMatch &&
-        decodedActive.includes(`tag=${tagMatch}`))
-    );
+        decodedActive.includes(`tag=${tagMatch}`)
+      );
+    }
+    return decodedActive.includes(`type=${typeMatch}`);
   };
 
   return (
