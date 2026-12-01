@@ -100,7 +100,7 @@ const MobileBottomNav = ({ activePath }: MobileBottomNavProps) => {
             >
               <Link
                 href={item.href}
-                className='flex flex-col items-center justify-center w-full h-14 gap-1 text-xs'
+                className='flex flex-col items-center justify-center w-full h-14 gap-1 text-xs transition-colors duration-300 ease-out'
               >
                 <item.icon
                   className={`h-6 w-6 ${

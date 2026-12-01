@@ -447,7 +447,7 @@ function DoubanPageClient() {
         {/* 聚合弹窗层 */}
         {selectedGroup && (
           <div
-            className='fixed inset-0 z-[100] flex items-center justify-center bg-black/70 backdrop-blur-sm p-4'
+            className='overlay-fade fixed inset-0 z-[100] flex items-center justify-center bg-black/70 backdrop-blur-sm p-4'
             onClick={() => setSelectedGroup(null)}
           >
             <div

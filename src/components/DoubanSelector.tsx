@@ -240,7 +240,7 @@ const DoubanSelector: React.FC<DoubanSelectorProps> = ({
                 buttonRefs.current[index] = el;
               }}
               onClick={() => onChange(option.value)}
-              className={`relative z-10 px-2 py-1 sm:px-4 sm:py-2 text-xs sm:text-sm font-medium rounded-full transition-all duration-200 whitespace-nowrap ${
+              className={`relative z-10 px-2 py-1 sm:px-4 sm:py-2 text-xs sm:text-sm font-medium rounded-full transition-all duration-300 ease-out whitespace-nowrap ${
                 isActive
                   ? 'text-gray-900 dark:text-gray-100 cursor-default'
                   : 'text-gray-900 hover:text-black dark:text-white dark:hover:text-white cursor-pointer'

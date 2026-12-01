@@ -514,10 +514,49 @@ div[data-media-provider] video {
 @keyframes slideUp {
   from {
     opacity: 0;
-    transform: translateY(12px);
+    transform: translateY(14px);
   }
   to {
     opacity: 1;
     transform: translateY(0);
+  }
+}
+
+/* 整页入场：淡入 + 轻微上移（页面跳转） */
+@keyframes page-enter {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.page-enter {
+  /* backwards：动画结束后不保留 transform，避免成为固定/绝对定位元素的新包含块 */
+  animation: page-enter 0.28s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+/* 遮罩淡入（弹窗/抽屉背景） */
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.overlay-fade {
+  animation: fade-in 0.2s ease-out backwards;
+}
+
+/* 尊重系统减弱动态效果设置 */
+@media (prefers-reduced-motion: reduce) {
+  .page-enter,
+  .overlay-fade {
+    animation: none !important;
   }
 }

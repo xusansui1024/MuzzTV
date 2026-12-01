@@ -268,7 +268,7 @@ export default function VideoCard({
   return (
     <div
       data-tv-focusable
-      className='group relative w-full rounded-lg bg-transparent cursor-pointer transition-all duration-300 ease-in-out hover:scale-[1.05] hover:z-[500]'
+      className='group relative w-full rounded-lg bg-transparent cursor-pointer transition-all duration-300 ease-in-out hover:scale-[1.05] active:scale-[0.96] hover:z-[500]'
       onClick={handleClick}
     >
       <div className='relative aspect-[2/3] overflow-hidden rounded-lg'>

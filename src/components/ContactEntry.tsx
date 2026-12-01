@@ -102,7 +102,7 @@ const ContactEntry = ({
       createPortal(
         <div className='fixed inset-0 z-[60] flex items-end justify-center pb-14 md:items-center md:pb-0'>
           <div
-            className='absolute inset-0 bg-black/50'
+            className='overlay-fade absolute inset-0 bg-black/50'
             onClick={() => setOpen(false)}
           />
           <div className='relative w-full md:w-[340px] max-h-[88vh] overflow-y-auto bg-white/90 dark:bg-gray-900/90 backdrop-blur-2xl rounded-t-2xl md:rounded-2xl shadow-2xl border border-white/50 dark:border-white/10 animate-[slideUp_180ms_ease-out]'>

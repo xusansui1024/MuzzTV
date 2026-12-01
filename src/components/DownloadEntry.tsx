@@ -166,7 +166,7 @@ const DownloadEntry = ({
       <div className='fixed inset-0 z-[60] flex items-end justify-center md:items-center'>
         {/* 遮罩 */}
         <div
-          className='absolute inset-0 bg-black/50'
+          className='overlay-fade absolute inset-0 bg-black/50'
           onClick={() => setOpen(false)}
         />
 

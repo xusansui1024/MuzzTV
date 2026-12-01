@@ -1,3 +1,7 @@
+'use client';
+
+import { usePathname } from 'next/navigation';
+
 import { BackButton } from './BackButton';
 import IpBadge from './IpBadge';
 import MobileBottomNav from './MobileBottomNav';
@@ -12,6 +16,7 @@ interface PageLayoutProps {
 }
 
 const PageLayout = ({ children, activePath = '/' }: PageLayoutProps) => {
+  const pathname = usePathname();
   return (
     <div className='w-full min-h-screen'>
       {/* 移动端头部 */}
@@ -56,7 +61,10 @@ const PageLayout = ({ children, activePath = '/' }: PageLayoutProps) => {
               paddingBottom: 'calc(3.5rem + env(safe-area-inset-bottom))',
             }}
           >
-            {children}
+            {/* 按路由重挂：切换页面时播放淡入+轻上移入场动画 */}
+            <div key={pathname} className='page-enter'>
+              {children}
+            </div>
           </main>
           <IpBadge />
         </div>
