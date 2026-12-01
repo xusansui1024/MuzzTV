@@ -71,6 +71,8 @@ function DoubanPageClient() {
 
   const loadingRef = useRef<HTMLDivElement>(null);
   const debounceTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  // 防止 observer 与滚动兜底在同一时刻重复触发下一页（跳页）
+  const moreInFlightRef = useRef(false);
 
   const type = searchParams.get('type') || 'movie';
   const tag = searchParams.get('tag') || '';
@@ -150,8 +152,10 @@ function DoubanPageClient() {
   const fetchData = useCallback(
     async (pageStart: number, isMore: boolean) => {
       try {
-        if (isMore) setIsLoadingMore(true);
-        else setLoading(true);
+        if (isMore) {
+          setIsLoadingMore(true);
+          moreInFlightRef.current = true;
+        } else setLoading(true);
 
         let rawList: DoubanItem[] = [];
 
@@ -289,8 +293,10 @@ function DoubanPageClient() {
         if (!isMore) setDoubanData([]);
         setHasMore(false);
       } finally {
-        if (isMore) setIsLoadingMore(false);
-        else setLoading(false);
+        if (isMore) {
+          setIsLoadingMore(false);
+          moreInFlightRef.current = false;
+        } else setLoading(false);
       }
     },
     [type, tag, custom, secondarySelection, getRequestParams]
@@ -324,12 +330,43 @@ function DoubanPageClient() {
     if (!hasMore || isLoadingMore || loading || !loadingRef.current) return;
     const observer = new IntersectionObserver(
       ([entry]) => {
-        if (entry.isIntersecting) setCurrentPage((p) => p + 1);
+        if (entry.isIntersecting && !moreInFlightRef.current) {
+          moreInFlightRef.current = true;
+          setCurrentPage((p) => p + 1);
+        }
       },
-      { threshold: 0.1 }
+      // 提前 240px 进入视口即预取下一页，避免滑到底部才等待加载
+      { threshold: 0.01, rootMargin: '240px 0px' }
     );
     observer.observe(loadingRef.current);
     return () => observer.disconnect();
+  }, [hasMore, isLoadingMore, loading]);
+
+  // 兜底滚动监听：部分内嵌滚动容器 / 旧版 WebView 下 IntersectionObserver
+  // 可能不触发，这里再按「底部占位进入可视区」补一次下一页加载。
+  useEffect(() => {
+    const maybeLoad = () => {
+      if (
+        !hasMore ||
+        isLoadingMore ||
+        loading ||
+        !loadingRef.current ||
+        moreInFlightRef.current
+      )
+        return;
+      const rect = loadingRef.current.getBoundingClientRect();
+      if (rect.top <= window.innerHeight + 200) {
+        moreInFlightRef.current = true;
+        setCurrentPage((p) => p + 1);
+      }
+    };
+    window.addEventListener('scroll', maybeLoad, { passive: true });
+    window.addEventListener('resize', maybeLoad);
+    maybeLoad();
+    return () => {
+      window.removeEventListener('scroll', maybeLoad);
+      window.removeEventListener('resize', maybeLoad);
+    };
   }, [hasMore, isLoadingMore, loading]);
 
   return (

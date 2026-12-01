@@ -27,7 +27,7 @@ const MobileHeader = ({ showBackButton = false }: MobileHeaderProps) => {
         </div>
 
         {/* 右侧按钮 */}
-        <div className='flex items-center'>
+        <div className='mobile-header-actions flex items-center gap-1'>
           <ContactEntry variant='floating' />
           <DownloadEntry variant='floating' />
           <div className='mobile-theme-slot'>

@@ -13,10 +13,17 @@
   }
 }
 
-/* 窄屏（<420px）容不下「意见联系 + 下载 + 主题 + 用户」四个按钮，隐藏主题切换以保住联系/下载入口 */
+/* 窄屏（<420px，含安卓 APK 393px 宽）：缩小顶栏四个入口按钮尺寸，
+   保证「意见联系 + 下载 + 主题 + 用户」全部显示，不再隐藏主题切换 */
 @media (max-width: 419px) {
-  .mobile-theme-slot {
-    display: none;
+  .mobile-header-actions {
+    gap: 2px;
+  }
+
+  .mobile-header-actions button {
+    width: 34px !important;
+    height: 34px !important;
+    padding: 7px !important;
   }
 }
 
