@@ -9,6 +9,13 @@ import React, {
   useState,
 } from 'react';
 
+import {
+  AD_SOURCES,
+  adRank,
+  CLEAN_SOURCES,
+  qualityRank,
+  speedKBps,
+} from '@/lib/sourceRank';
 import { SearchResult } from '@/lib/types';
 import { getVideoResolutionFromM3u8, processImageUrl } from '@/lib/utils';
 
@@ -19,59 +26,6 @@ interface VideoInfo {
   pingTime: number;
   hasError?: boolean; // 添加错误状态标识
 }
-
-// 画质优先级：数值越大越优先（用于换源排序）
-const qualityRank = (quality: string | undefined): number => {
-  switch (quality) {
-    case '4K':
-      return 6;
-    case '2K':
-      return 5;
-    case '1080p':
-      return 4;
-    case '720p':
-      return 3;
-    case '480p':
-      return 2;
-    case 'SD':
-      return 1;
-    default:
-      return 0; // 未知/其他画质
-  }
-};
-
-// 广告状态（2026-11-14 逐个源实播抽帧实测）
-// 无广告：4 个时间点画面均无赌博广告
-const CLEAN_SOURCES = new Set([
-  'ruyi', // 如意资源
-  'dyttzy', // 电影天堂
-  'bfzy', // 暴风资源
-  'ffzy', // 非凡影视
-  'feifan', // 非凡资源
-  'ikun', // iKun资源
-  'zuid', // 最大资源
-  'bdzy', // 百度资源
-  'maoyan', // 猫眼资源
-  'lzizy1', // 量子资源2：与量子同 CDN，4 点抽帧无赌博水印
-]);
-// 含广告：画面烧录水印/跑马灯，或 m3u8 内插播广告分片
-const AD_SOURCES = new Set([
-  'zy360', // 360资源：m3u8 断点处插 8 块独立广告
-  'jinying', // 金鹰资源：50825.com 水印
-  'jisu', // 极速资源：78067.com 水印
-  'hongniu', // 红牛资源：50825.com 水印
-  'hongniu3', // 红牛资源3：同上
-  'hhzy', // 豪华资源：50825.com 水印
-  'guangsu', // 光速资源：50825.com 水印
-  'subo', // 速博资源：50825.com 水印
-  'xinlang', // 新浪点播：同上
-  'mdzy', // 魔都资源：开元棋牌跑马灯
-  'modudm', // 魔都动漫：同上
-  'piaoling', // 飘零资源：天地壹号跑马灯
-  'uku', // U酷资源：开元 电子/彩票 跑马灯
-  'iqiyi', // 奇异资源：大发财棋牌 824387.com 横幅
-  'wujin', // 无尽资源：实为飘零同 CDN，天地壹号跑马灯
-]);
 
 interface EpisodeSelectorProps {
   /** 总集数 */
@@ -279,21 +233,6 @@ const EpisodeSelector: React.FC<EpisodeSelectorProps> = ({
   // 换源列表排序（2026-11-15 按使用要求重排）：
   // 大陆用户：360 资源固定置顶（大陆实测只有它确定可直连可播）
   // 其他地区：可播放 → 正在播放 → 无广告 → 1080p 画质 → 速度 → 延迟
-  const speedRank = (s?: string): number => {
-    if (!s) return -1;
-    const m = s.match(/([0-9.]+)\s*(KB|MB)\/s/i);
-    if (!m) return -1;
-    const v = parseFloat(m[1]);
-    return m[2].toUpperCase() === 'MB' ? v * 1024 : v;
-  };
-
-  const adRank = (key?: string): number => {
-    const k = key?.toString() || '';
-    if (CLEAN_SOURCES.has(k)) return 2;
-    if (AD_SOURCES.has(k)) return 0;
-    return 1;
-  };
-
   const sortedSources = useMemo(() => {
     const list = [...availableSources];
     list.sort((a, b) => {
@@ -333,8 +272,8 @@ const EpisodeSelector: React.FC<EpisodeSelectorProps> = ({
       if (aQ !== bQ) return bQ - aQ;
 
       // ⑤ 速度快的优先
-      const aS = aInfo && !aInfo.hasError ? speedRank(aInfo.loadSpeed) : -1;
-      const bS = bInfo && !bInfo.hasError ? speedRank(bInfo.loadSpeed) : -1;
+      const aS = aInfo && !aInfo.hasError ? speedKBps(aInfo.loadSpeed) : -1;
+      const bS = bInfo && !bInfo.hasError ? speedKBps(bInfo.loadSpeed) : -1;
       if (aS !== bS) return bS - aS;
 
       // ⑦ 延迟兜底

@@ -23,6 +23,7 @@ import {
 } from '@/lib/db.client';
 import { normalizeTitle } from '@/lib/normalizeTitle';
 import { attachPlayGestures } from '@/lib/playGestures';
+import { adLabel, adRank, qualityRank, speedKBps } from '@/lib/sourceRank';
 import { SearchResult } from '@/lib/types';
 import { getVideoResolutionFromM3u8, processImageUrl } from '@/lib/utils';
 
@@ -340,7 +341,12 @@ function PlayPageClient() {
     // 过滤出成功的结果用于优选计算
     const successfulResults = allResults.filter(Boolean) as Array<{
       source: SearchResult;
-      testResult: { quality: string; loadSpeed: string; pingTime: number };
+      testResult: {
+        quality: string;
+        loadSpeed: string;
+        pingTime: number;
+        hasError?: boolean;
+      };
     }>;
 
     setPrecomputedVideoInfo(newVideoInfoMap);
@@ -350,141 +356,53 @@ function PlayPageClient() {
       return sources[0];
     }
 
-    // 找出所有有效速度的最大值，用于线性映射
-    const validSpeeds = successfulResults
-      .map((result) => {
-        const speedStr = result.testResult.loadSpeed;
-        if (speedStr === '未知' || speedStr === '测量中...') return 0;
-
-        const match = speedStr.match(/^([\d.]+)\s*(KB\/s|MB\/s)$/);
-        if (!match) return 0;
-
-        const value = parseFloat(match[1]);
-        const unit = match[2];
-        return unit === 'MB/s' ? value * 1024 : value; // 统一转换为 KB/s
-      })
-      .filter((speed) => speed > 0);
-
-    const maxSpeed = validSpeeds.length > 0 ? Math.max(...validSpeeds) : 1024; // 默认1MB/s作为基准
-
-    // 找出所有有效延迟的最小值和最大值，用于线性映射
-    const validPings = successfulResults
-      .map((result) => result.testResult.pingTime)
-      .filter((ping) => ping > 0);
-
-    const minPing = validPings.length > 0 ? Math.min(...validPings) : 50;
-    const maxPing = validPings.length > 0 ? Math.max(...validPings) : 1000;
-
-    // 计算每个结果的评分
-    const resultsWithScore = successfulResults.map((result) => ({
+    // 排序权重（2026-12-03 按用户要求重排）：
+    // ① 无广告 > ② 画质（4K/2K/1080p…）> ③ 速度 > ④ 延迟
+    const ranked = successfulResults.map((result) => ({
       ...result,
-      score: calculateSourceScore(
-        result.testResult,
-        maxSpeed,
-        minPing,
-        maxPing
-      ),
+      ad: adRank(result.source.source?.toString()),
+      quality: qualityRank(result.testResult.quality),
+      speed: speedKBps(result.testResult.loadSpeed),
+      ping:
+        result.testResult.pingTime > 0
+          ? result.testResult.pingTime
+          : Number.MAX_SAFE_INTEGER,
     }));
 
-    // 按综合评分排序，选择最佳播放源
-    resultsWithScore.sort((a, b) => b.score - a.score);
+    ranked.sort((a, b) => {
+      if (a.ad !== b.ad) return b.ad - a.ad;
+      if (a.quality !== b.quality) return b.quality - a.quality;
+      if (a.speed !== b.speed) return b.speed - a.speed;
+      return a.ping - b.ping;
+    });
 
-    // 大陆用户：360资源（zy360）测速成功时强制优先选它（独立 IP 直连，大陆访问稳定）
+    // 大陆用户：360资源（zy360）在同广告等级内置顶（独立 IP 直连，大陆访问稳定）
+    // 注意：不越过「无广告优先」，360 属含广告源，不会被强行提到无广告源之前
     if (isCNUser) {
-      const idx = resultsWithScore.findIndex(
-        (r) =>
-          r.source.source === 'zy360' &&
-          !('hasError' in r.testResult && r.testResult.hasError)
+      const idx = ranked.findIndex(
+        (r) => r.source.source === 'zy360' && !r.testResult.hasError
       );
-      if (idx > 0) {
-        const [picked] = resultsWithScore.splice(idx, 1);
-        resultsWithScore.unshift(picked);
-        console.log(`[大陆用户] 360资源提至首选（原位置 ${idx + 1}）`);
+      if (idx > 0 && ranked[idx].ad === ranked[0].ad) {
+        const [picked] = ranked.splice(idx, 1);
+        ranked.unshift(picked);
+        console.log(
+          `[大陆用户] 360资源在同广告等级内置顶（原位置 ${idx + 1}）`
+        );
       }
     }
 
-    console.log('播放源评分排序结果:');
-    resultsWithScore.forEach((result, index) => {
+    console.log('播放源排序结果（无广告 > 画质 > 速度 > 延迟）:');
+    ranked.forEach((result, index) => {
       console.log(
-        `${index + 1}. ${
-          result.source.source_name
-        } - 评分: ${result.score.toFixed(2)} (${result.testResult.quality}, ${
+        `${index + 1}. ${result.source.source_name} - ${adLabel(
+          result.source.source
+        )} | 画质 ${result.testResult.quality}(${result.quality}) | 速度 ${
           result.testResult.loadSpeed
-        }, ${result.testResult.pingTime}ms)`
+        }(${result.speed}) | ${result.testResult.pingTime}ms`
       );
     });
 
-    return resultsWithScore[0].source;
-  };
-
-  // 计算播放源综合评分
-  const calculateSourceScore = (
-    testResult: {
-      quality: string;
-      loadSpeed: string;
-      pingTime: number;
-    },
-    maxSpeed: number,
-    minPing: number,
-    maxPing: number
-  ): number => {
-    let score = 0;
-
-    // 分辨率评分 (40% 权重)
-    const qualityScore = (() => {
-      switch (testResult.quality) {
-        case '4K':
-          return 100;
-        case '2K':
-          return 85;
-        case '1080p':
-          return 75;
-        case '720p':
-          return 60;
-        case '480p':
-          return 40;
-        case 'SD':
-          return 20;
-        default:
-          return 0;
-      }
-    })();
-    score += qualityScore * 0.4;
-
-    // 下载速度评分 (40% 权重) - 基于最大速度线性映射
-    const speedScore = (() => {
-      const speedStr = testResult.loadSpeed;
-      if (speedStr === '未知' || speedStr === '测量中...') return 30;
-
-      // 解析速度值
-      const match = speedStr.match(/^([\d.]+)\s*(KB\/s|MB\/s)$/);
-      if (!match) return 30;
-
-      const value = parseFloat(match[1]);
-      const unit = match[2];
-      const speedKBps = unit === 'MB/s' ? value * 1024 : value;
-
-      // 基于最大速度线性映射，最高100分
-      const speedRatio = speedKBps / maxSpeed;
-      return Math.min(100, Math.max(0, speedRatio * 100));
-    })();
-    score += speedScore * 0.4;
-
-    // 网络延迟评分 (20% 权重) - 基于延迟范围线性映射
-    const pingScore = (() => {
-      const ping = testResult.pingTime;
-      if (ping <= 0) return 0; // 无效延迟给默认分
-
-      // 如果所有延迟都相同，给满分
-      if (maxPing === minPing) return 100;
-
-      // 线性映射：最低延迟=100分，最高延迟=0分
-      const pingRatio = (maxPing - ping) / (maxPing - minPing);
-      return Math.min(100, Math.max(0, pingRatio * 100));
-    })();
-    score += pingScore * 0.2;
-
-    return Math.round(score * 100) / 100; // 保留两位小数
+    return ranked[0].source;
   };
 
   // 更新视频地址
