@@ -1376,11 +1376,30 @@ function PlayPageClient() {
       typeof window !== 'undefined' &&
       typeof (window as any).webkitConvertPointFromNodeToPage === 'function';
 
-    // 不支持 MSE 的环境（部分 webOS 电视）：关闭 hls.js，直接用原生 video 播放 m3u8 直链
-    const useNativeHls =
-      typeof window !== 'undefined' &&
-      typeof MediaSource === 'undefined' &&
-      nativeCanPlayHls(videoUrl);
+    // 是否走浏览器原生 HLS：
+    // 1) 不支持 MSE 的环境（webOS 电视、iOS Safari 等）只能用原生；
+    // 2) Safari / 苹果 WebKit（macOS、iPad、iPhone，含 iOS 上的第三方浏览器）虽然新版有 MSE，
+    //    但 hls.js 在其 MSE 实现上兼容性差，容易一创建播放器就抛异常（表现为「播放器初始化失败」），
+    //    统一走原生 HLS 最稳。
+    const useNativeHls = (() => {
+      if (typeof window === 'undefined') return false;
+      if (!nativeCanPlayHls(videoUrl)) return false;
+      if (typeof MediaSource === 'undefined') return true;
+
+      const ua = navigator.userAgent || '';
+      const isIOS =
+        /iPad|iPhone|iPod/.test(ua) ||
+        (/Macintosh/.test(ua) && (navigator.maxTouchPoints || 0) > 1);
+      const isSafari =
+        /Safari/.test(ua) && !/Chrome|Chromium|Edg|OPR|CriOS|FxiOS/.test(ua);
+      return isIOS || isSafari;
+    })();
+
+    console.log(
+      '[播放器] 播放模式:',
+      useNativeHls ? '原生 HLS' : 'hls.js',
+      videoUrl
+    );
 
     // 非WebKit浏览器且播放器已存在，使用switch方法切换
     if (!isWebkit && artPlayerRef.current) {
@@ -1415,199 +1434,226 @@ function PlayPageClient() {
       Artplayer.PLAYBACK_RATE = [0.5, 0.75, 1, 1.25, 1.5, 2, 3];
       Artplayer.USE_RAF = true;
 
-      artPlayerRef.current = new Artplayer({
-        container: artRef.current,
-        url: videoUrl,
-        poster: videoCover,
-        volume: 0.7,
-        isLive: false,
-        muted: false,
-        autoplay: true,
-        pip: true,
-        autoSize: false,
-        autoMini: false,
-        screenshot: false,
-        setting: true,
-        loop: false,
-        flip: false,
-        playbackRate: true,
-        aspectRatio: false,
-        fullscreen: true,
-        fullscreenWeb: true,
-        subtitleOffset: false,
-        miniProgressBar: false,
-        mutex: true,
-        playsInline: true,
-        autoPlayback: false,
-        airplay: true,
-        theme: '#22c55e',
-        lang: 'zh-cn',
-        hotkey: false,
-        fastForward: true,
-        autoOrientation: true,
-        lock: true,
-        moreVideoAttr: {
-          crossOrigin: 'anonymous',
-        },
-        // HLS 支持配置
-        customType: useNativeHls
-          ? undefined
-          : {
-              m3u8: function (video: HTMLVideoElement, url: string) {
-                if (!Hls) {
-                  console.error('HLS.js 未加载');
-                  return;
-                }
-
-                if (video.hls) {
-                  video.hls.destroy();
-                }
-                const hls = new Hls({
-                  debug: false, // 关闭日志
-                  enableWorker: true, // WebWorker 解码，降低主线程压力
-                  lowLatencyMode: true, // 开启低延迟 LL-HLS
-
-                  /* 缓冲/内存相关 */
-                  maxBufferLength: 30, // 前向缓冲最大 30s，过大容易导致高延迟
-                  backBufferLength: 30, // 仅保留 30s 已播放内容，避免内存占用
-                  maxBufferSize: 60 * 1000 * 1000, // 约 60MB，超出后触发清理
-
-                  /* 自定义loader */
-                  loader: blockAdEnabledRef.current
-                    ? CustomHlsJsLoader
-                    : Hls.DefaultConfig.loader,
-                });
-
-                hls.loadSource(url);
-                hls.attachMedia(video);
-                video.hls = hls;
-
-                ensureVideoSource(video, url);
-
-                hls.on(Hls.Events.ERROR, function (event: any, data: any) {
-                  console.error('HLS Error:', event, data);
-                  if (data.fatal) {
-                    switch (data.type) {
-                      case Hls.ErrorTypes.NETWORK_ERROR:
-                        console.log('网络错误，尝试恢复...');
-                        hls.startLoad();
-                        break;
-                      case Hls.ErrorTypes.MEDIA_ERROR:
-                        console.log('媒体错误，尝试恢复...');
-                        hls.recoverMediaError();
-                        break;
-                      default:
-                        console.log('无法恢复的错误');
-                        hls.destroy();
-                        break;
+      // 播放器实例构建器：nativeMode=true 用浏览器原生 HLS，false 用 hls.js
+      const container = artRef.current as HTMLDivElement;
+      const createInstance = (nativeMode: boolean) =>
+        new Artplayer({
+          container,
+          url: videoUrl,
+          poster: videoCover,
+          volume: 0.7,
+          isLive: false,
+          muted: false,
+          autoplay: true,
+          pip: true,
+          autoSize: false,
+          autoMini: false,
+          screenshot: false,
+          setting: true,
+          loop: false,
+          flip: false,
+          playbackRate: true,
+          aspectRatio: false,
+          fullscreen: true,
+          fullscreenWeb: true,
+          subtitleOffset: false,
+          miniProgressBar: false,
+          mutex: true,
+          playsInline: true,
+          autoPlayback: false,
+          airplay: true,
+          theme: '#22c55e',
+          lang: 'zh-cn',
+          hotkey: false,
+          fastForward: true,
+          autoOrientation: true,
+          lock: true,
+          moreVideoAttr: {
+            crossOrigin: 'anonymous',
+          },
+          // HLS 支持配置：原生 HLS 模式必须「完全不传」customType，
+          // 否则 artplayer 会因类型校验失败抛错（表现为「播放器初始化失败」）
+          ...(nativeMode
+            ? {}
+            : {
+                customType: {
+                  m3u8: function (video: HTMLVideoElement, url: string) {
+                    if (!Hls) {
+                      console.error('HLS.js 未加载');
+                      return;
                     }
+
+                    if (video.hls) {
+                      video.hls.destroy();
+                    }
+                    const hls = new Hls({
+                      debug: false, // 关闭日志
+                      enableWorker: true, // WebWorker 解码，降低主线程压力
+                      lowLatencyMode: true, // 开启低延迟 LL-HLS
+
+                      /* 缓冲/内存相关 */
+                      maxBufferLength: 30, // 前向缓冲最大 30s，过大容易导致高延迟
+                      backBufferLength: 30, // 仅保留 30s 已播放内容，避免内存占用
+                      maxBufferSize: 60 * 1000 * 1000, // 约 60MB，超出后触发清理
+
+                      /* 自定义loader */
+                      loader: blockAdEnabledRef.current
+                        ? CustomHlsJsLoader
+                        : Hls.DefaultConfig.loader,
+                    });
+
+                    hls.loadSource(url);
+                    hls.attachMedia(video);
+                    video.hls = hls;
+
+                    ensureVideoSource(video, url);
+
+                    hls.on(Hls.Events.ERROR, function (event: any, data: any) {
+                      console.error('HLS Error:', event, data);
+                      if (data.fatal) {
+                        switch (data.type) {
+                          case Hls.ErrorTypes.NETWORK_ERROR:
+                            console.log('网络错误，尝试恢复...');
+                            hls.startLoad();
+                            break;
+                          case Hls.ErrorTypes.MEDIA_ERROR:
+                            console.log('媒体错误，尝试恢复...');
+                            hls.recoverMediaError();
+                            break;
+                          default:
+                            console.log('无法恢复的错误');
+                            hls.destroy();
+                            break;
+                        }
+                      }
+                    });
+                  },
+                },
+              }),
+          icons: {
+            loading:
+              '<img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI1MCIgaGVpZ2h0PSI1MCIgdmlld0JveD0iMCAwIDUwIDUwIj48cGF0aCBkPSJNMjUuMjUxIDYuNDYxYy0xMC4zMTggMC0xOC42ODMgOC4zNjUtMTguNjgzIDE4LjY4M2g0LjA2OGMwLTguMDcgNi41NDUtMTQuNjE1IDE0LjYxNS0xNC42MTVWNi40NjF6IiBmaWxsPSIjMDA5Njg4Ij48YW5pbWF0ZVRyYW5zZm9ybSBhdHRyaWJ1dGVOYW1lPSJ0cmFuc2Zvcm0iIGF0dHJpYnV0ZVR5cGU9IlhNTCIgZHVyPSIxcyIgZnJvbT0iMCAyNSAyNSIgcmVwZWF0Q291bnQ9ImluZGVmaW5pdGUiIHRvPSIzNjAgMjUgMjUiIHR5cGU9InJvdGF0ZSIvPjwvcGF0aD48L3N2Zz4=">',
+          },
+          settings: [
+            {
+              html: '去广告',
+              icon: '<text x="50%" y="50%" font-size="20" font-weight="bold" text-anchor="middle" dominant-baseline="middle" fill="#ffffff">AD</text>',
+              tooltip: blockAdEnabled ? '已开启' : '已关闭',
+              onClick() {
+                const newVal = !blockAdEnabled;
+                try {
+                  localStorage.setItem('enable_blockad', String(newVal));
+                  if (artPlayerRef.current) {
+                    resumeTimeRef.current = artPlayerRef.current.currentTime;
+                    if (
+                      artPlayerRef.current.video &&
+                      artPlayerRef.current.video.hls
+                    ) {
+                      artPlayerRef.current.video.hls.destroy();
+                    }
+                    artPlayerRef.current.destroy();
+                    artPlayerRef.current = null;
                   }
-                });
+                  setBlockAdEnabled(newVal);
+                } catch (_) {
+                  // ignore
+                }
+                return newVal ? '当前开启' : '当前关闭';
               },
             },
-        icons: {
-          loading:
-            '<img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI1MCIgaGVpZ2h0PSI1MCIgdmlld0JveD0iMCAwIDUwIDUwIj48cGF0aCBkPSJNMjUuMjUxIDYuNDYxYy0xMC4zMTggMC0xOC42ODMgOC4zNjUtMTguNjgzIDE4LjY4M2g0LjA2OGMwLTguMDcgNi41NDUtMTQuNjE1IDE0LjYxNS0xNC42MTVWNi40NjF6IiBmaWxsPSIjMDA5Njg4Ij48YW5pbWF0ZVRyYW5zZm9ybSBhdHRyaWJ1dGVOYW1lPSJ0cmFuc2Zvcm0iIGF0dHJpYnV0ZVR5cGU9IlhNTCIgZHVyPSIxcyIgZnJvbT0iMCAyNSAyNSIgcmVwZWF0Q291bnQ9ImluZGVmaW5pdGUiIHRvPSIzNjAgMjUgMjUiIHR5cGU9InJvdGF0ZSIvPjwvcGF0aD48L3N2Zz4=">',
-        },
-        settings: [
-          {
-            html: '去广告',
-            icon: '<text x="50%" y="50%" font-size="20" font-weight="bold" text-anchor="middle" dominant-baseline="middle" fill="#ffffff">AD</text>',
-            tooltip: blockAdEnabled ? '已开启' : '已关闭',
-            onClick() {
-              const newVal = !blockAdEnabled;
-              try {
-                localStorage.setItem('enable_blockad', String(newVal));
-                if (artPlayerRef.current) {
-                  resumeTimeRef.current = artPlayerRef.current.currentTime;
-                  if (
-                    artPlayerRef.current.video &&
-                    artPlayerRef.current.video.hls
-                  ) {
-                    artPlayerRef.current.video.hls.destroy();
-                  }
-                  artPlayerRef.current.destroy();
-                  artPlayerRef.current = null;
-                }
-                setBlockAdEnabled(newVal);
-              } catch (_) {
-                // ignore
-              }
-              return newVal ? '当前开启' : '当前关闭';
-            },
-          },
-          {
-            html: '跳过片头片尾',
-            switch: skipConfig.enable,
-            onSwitch: function (item) {
-              const newConfig = {
-                ...skipConfigRef.current,
-                enable: !item.switch,
-              };
-              handleSkipConfigChange(newConfig);
-              return !item.switch;
-            },
-          },
-          {
-            html: '设置片头',
-            icon: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><circle cx="5" cy="12" r="2" fill="#ffffff"/><path d="M9 12L17 12" stroke="#ffffff" stroke-width="2"/><path d="M17 6L17 18" stroke="#ffffff" stroke-width="2"/></svg>',
-            tooltip:
-              skipConfig.intro_time === 0
-                ? '设置片头时间'
-                : `${formatTime(skipConfig.intro_time)}`,
-            onClick: function () {
-              const currentTime = artPlayerRef.current?.currentTime || 0;
-              if (currentTime > 0) {
+            {
+              html: '跳过片头片尾',
+              switch: skipConfig.enable,
+              onSwitch: function (item) {
                 const newConfig = {
                   ...skipConfigRef.current,
-                  intro_time: currentTime,
+                  enable: !item.switch,
                 };
                 handleSkipConfigChange(newConfig);
-                return `${formatTime(currentTime)}`;
-              }
+                return !item.switch;
+              },
             },
-          },
-          {
-            html: '设置片尾',
-            icon: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M7 6L7 18" stroke="#ffffff" stroke-width="2"/><path d="M7 12L15 12" stroke="#ffffff" stroke-width="2"/><circle cx="19" cy="12" r="2" fill="#ffffff"/></svg>',
-            tooltip:
-              skipConfig.outro_time >= 0
-                ? '设置片尾时间'
-                : `-${formatTime(-skipConfig.outro_time)}`,
-            onClick: function () {
-              const outroTime =
-                -(
-                  artPlayerRef.current?.duration -
-                  artPlayerRef.current?.currentTime
-                ) || 0;
-              if (outroTime < 0) {
-                const newConfig = {
-                  ...skipConfig,
-                  outro_time: outroTime,
-                };
-                handleSkipConfigChange(newConfig);
-                return `-${formatTime(-outroTime)}`;
-              }
+            {
+              html: '设置片头',
+              icon: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><circle cx="5" cy="12" r="2" fill="#ffffff"/><path d="M9 12L17 12" stroke="#ffffff" stroke-width="2"/><path d="M17 6L17 18" stroke="#ffffff" stroke-width="2"/></svg>',
+              tooltip:
+                skipConfig.intro_time === 0
+                  ? '设置片头时间'
+                  : `${formatTime(skipConfig.intro_time)}`,
+              onClick: function () {
+                const currentTime = artPlayerRef.current?.currentTime || 0;
+                if (currentTime > 0) {
+                  const newConfig = {
+                    ...skipConfigRef.current,
+                    intro_time: currentTime,
+                  };
+                  handleSkipConfigChange(newConfig);
+                  return `${formatTime(currentTime)}`;
+                }
+              },
             },
-          },
-        ],
-        // 控制栏配置
-        controls: [
-          {
-            position: 'left',
-            index: 13,
-            html: '<i class="art-icon flex"><svg width="22" height="22" viewBox="0 0 22 22" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z" fill="currentColor"/></svg></i>',
-            tooltip: '播放下一集',
-            click: function () {
-              handleNextEpisode();
+            {
+              html: '设置片尾',
+              icon: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M7 6L7 18" stroke="#ffffff" stroke-width="2"/><path d="M7 12L15 12" stroke="#ffffff" stroke-width="2"/><circle cx="19" cy="12" r="2" fill="#ffffff"/></svg>',
+              tooltip:
+                skipConfig.outro_time >= 0
+                  ? '设置片尾时间'
+                  : `-${formatTime(-skipConfig.outro_time)}`,
+              onClick: function () {
+                const outroTime =
+                  -(
+                    artPlayerRef.current?.duration -
+                    artPlayerRef.current?.currentTime
+                  ) || 0;
+                if (outroTime < 0) {
+                  const newConfig = {
+                    ...skipConfig,
+                    outro_time: outroTime,
+                  };
+                  handleSkipConfigChange(newConfig);
+                  return `-${formatTime(-outroTime)}`;
+                }
+              },
             },
-          },
-        ],
-      });
+          ],
+          // 控制栏配置
+          controls: [
+            {
+              position: 'left',
+              index: 13,
+              html: '<i class="art-icon flex"><svg width="22" height="22" viewBox="0 0 22 22" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z" fill="currentColor"/></svg></i>',
+              tooltip: '播放下一集',
+              click: function () {
+                handleNextEpisode();
+              },
+            },
+          ],
+        });
+
+      // 创建实例：Safari 等 WebKit 内核上若创建抛异常，自动回退原生 HLS 重建一次
+      let instance: any = null;
+      try {
+        instance = createInstance(useNativeHls);
+      } catch (createErr) {
+        console.warn('[播放器] 首次创建失败，尝试原生 HLS 回退:', createErr);
+        if (!useNativeHls && nativeCanPlayHls(videoUrl)) {
+          if (artRef.current) artRef.current.innerHTML = '';
+          instance = createInstance(true);
+        } else {
+          throw createErr;
+        }
+      }
+      artPlayerRef.current = instance;
 
       // 全屏手势：右半屏上下滑调音量、左半屏上下滑调亮度（模仿腾讯 / 芒果）
       gestureCleanupRef.current?.();
-      gestureCleanupRef.current = attachPlayGestures(artPlayerRef.current);
+      try {
+        gestureCleanupRef.current = attachPlayGestures(artPlayerRef.current);
+      } catch (gestureErr) {
+        // 手势绑定失败不能连累播放本身
+        console.warn('[播放器] 手势绑定失败（已跳过）:', gestureErr);
+        gestureCleanupRef.current = null;
+      }
 
       // 监听播放器事件
       artPlayerRef.current.on('ready', () => {
@@ -1754,7 +1800,8 @@ function PlayPageClient() {
         saveCurrentPlayProgress();
       });
 
-      if (artPlayerRef.current?.video) {
+      // 原生 HLS 模式下源由浏览器自己接管，不再额外塞 <source>，避免重复加载
+      if (!useNativeHls && artPlayerRef.current?.video) {
         ensureVideoSource(
           artPlayerRef.current.video as HTMLVideoElement,
           videoUrl
@@ -1800,7 +1847,9 @@ function PlayPageClient() {
       }, 12000);
     } catch (err) {
       console.error('创建播放器失败:', err);
-      setError('播放器初始化失败');
+      const detail =
+        err instanceof Error && err.message ? `（${err.message}）` : '';
+      setError(`播放器初始化失败${detail}`);
     }
   }, [Artplayer, Hls, videoUrl, loading, blockAdEnabled]);
 
