@@ -230,41 +230,50 @@ const EpisodeSelector: React.FC<EpisodeSelectorProps> = ({
     // 依赖项保持与之前一致
   }, [activeTab, availableSources, getVideoInfo, optimizationEnabled]);
 
-  // 换源列表排序（2026-11-15 按使用要求重排）：
-  // 大陆用户：360 资源固定置顶（大陆实测只有它确定可直连可播）
-  // 其他地区：可播放 → 正在播放 → 无广告 → 1080p 画质 → 速度 → 延迟
+  // 换源列表排序（2026-12-06 按使用要求重排）：
+  // 大陆用户：可播放 → 无广告 → 速度 → 延迟（当前源在同广告等级内优先）
+  // 其他地区：可播放 → 正在播放 → 无广告 → 画质 → 速度 → 延迟
   const sortedSources = useMemo(() => {
     const list = [...availableSources];
     list.sort((a, b) => {
-      // 大陆用户：360 资源固定置顶
-      if (isCNUser) {
-        const aPref = a.source?.toString() === 'zy360' ? 1 : 0;
-        const bPref = b.source?.toString() === 'zy360' ? 1 : 0;
-        if (aPref !== bPref) return bPref - aPref;
-      }
-
       const aInfo = videoInfoMap.get(`${a.source}-${a.id}`);
       const bInfo = videoInfoMap.get(`${b.source}-${b.id}`);
 
-      // ① 可播放优先
-      const aPlayable = aInfo && !aInfo.hasError ? 1 : 0;
-      const bPlayable = bInfo && !bInfo.hasError ? 1 : 0;
+      // ① 可播放优先（只有测速失败才算不可播；尚未测出的不降到后面）
+      const aPlayable = aInfo ? (aInfo.hasError ? 0 : 1) : 1;
+      const bPlayable = bInfo ? (bInfo.hasError ? 0 : 1) : 1;
       if (aPlayable !== bPlayable) return bPlayable - aPlayable;
 
-      // ② 当前播放源置顶
       const aIsCurrent =
         a.source?.toString() === currentSource?.toString() &&
         a.id?.toString() === currentId?.toString();
       const bIsCurrent =
         b.source?.toString() === currentSource?.toString() &&
         b.id?.toString() === currentId?.toString();
-      if (aIsCurrent && !bIsCurrent) return -1;
-      if (!aIsCurrent && bIsCurrent) return 1;
 
-      // ③ 无广告优先
+      // ② 无广告优先
       const aAd = adRank(a.source);
       const bAd = adRank(b.source);
       if (aAd !== bAd) return bAd - aAd;
+
+      if (isCNUser) {
+        // 大陆：无广告之后直接比速度，同速再让当前源置顶、最后比延迟
+        const aS = aInfo && !aInfo.hasError ? speedKBps(aInfo.loadSpeed) : -1;
+        const bS = bInfo && !bInfo.hasError ? speedKBps(bInfo.loadSpeed) : -1;
+        if (aS !== bS) return bS - aS;
+        if (aIsCurrent && !bIsCurrent) return -1;
+        if (!aIsCurrent && bIsCurrent) return 1;
+        const aPing = aInfo && !aInfo.hasError ? aInfo.pingTime : -1;
+        const bPing = bInfo && !bInfo.hasError ? bInfo.pingTime : -1;
+        if (aPing < 0 && bPing < 0) return 0;
+        if (aPing < 0) return 1;
+        if (bPing < 0) return -1;
+        return aPing - bPing;
+      }
+
+      // 非大陆：③ 当前播放源置顶
+      if (aIsCurrent && !bIsCurrent) return -1;
+      if (!aIsCurrent && bIsCurrent) return 1;
 
       // ④ 画质优先
       const aQ = aInfo && !aInfo.hasError ? qualityRank(aInfo.quality) : 0;
@@ -276,7 +285,7 @@ const EpisodeSelector: React.FC<EpisodeSelectorProps> = ({
       const bS = bInfo && !bInfo.hasError ? speedKBps(bInfo.loadSpeed) : -1;
       if (aS !== bS) return bS - aS;
 
-      // ⑦ 延迟兜底
+      // ⑥ 延迟兜底
       const aPing = aInfo && !aInfo.hasError ? aInfo.pingTime : -1;
       const bPing = bInfo && !bInfo.hasError ? bInfo.pingTime : -1;
       if (aPing < 0 && bPing < 0) return 0;

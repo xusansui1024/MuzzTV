@@ -8,6 +8,7 @@ import { Heart } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useRef, useState } from 'react';
 
+import { isCNUserNow } from '@/lib/country';
 import {
   deleteFavorite,
   deletePlayRecord,
@@ -275,6 +276,8 @@ function PlayPageClient() {
     sources: SearchResult[]
   ): Promise<SearchResult> => {
     if (sources.length === 1) return sources[0];
+    // 实时读 cookie，避免首次挂载时 state 还是 false 导致大陆分支失效
+    const cnUser = isCNUser || isCNUserNow();
 
     // 将播放源均分为两批，并发测速各批，避免一次性过多请求
     const batchSize = Math.ceil(sources.length / 2);
@@ -356,8 +359,9 @@ function PlayPageClient() {
       return sources[0];
     }
 
-    // 排序权重（2026-12-03 按用户要求重排）：
-    // ① 无广告 > ② 画质（4K/2K/1080p…）> ③ 速度 > ④ 延迟
+    // 排序权重（2026-12-06 按使用要求重排）：
+    // 大陆用户：① 可播放 > ② 无广告 > ③ 速度 > ④ 延迟（不比画质）
+    // 其他地区：① 可播放 > ② 无广告 > ③ 画质 > ④ 速度 > ⑤ 延迟
     const ranked = successfulResults.map((result) => ({
       ...result,
       ad: adRank(result.source.source?.toString()),
@@ -371,27 +375,16 @@ function PlayPageClient() {
 
     ranked.sort((a, b) => {
       if (a.ad !== b.ad) return b.ad - a.ad;
-      if (a.quality !== b.quality) return b.quality - a.quality;
+      if (!cnUser && a.quality !== b.quality) return b.quality - a.quality;
       if (a.speed !== b.speed) return b.speed - a.speed;
       return a.ping - b.ping;
     });
 
-    // 大陆用户：360资源（zy360）在同广告等级内置顶（独立 IP 直连，大陆访问稳定）
-    // 注意：不越过「无广告优先」，360 属含广告源，不会被强行提到无广告源之前
-    if (isCNUser) {
-      const idx = ranked.findIndex(
-        (r) => r.source.source === 'zy360' && !r.testResult.hasError
-      );
-      if (idx > 0 && ranked[idx].ad === ranked[0].ad) {
-        const [picked] = ranked.splice(idx, 1);
-        ranked.unshift(picked);
-        console.log(
-          `[大陆用户] 360资源在同广告等级内置顶（原位置 ${idx + 1}）`
-        );
-      }
-    }
-
-    console.log('播放源排序结果（无广告 > 画质 > 速度 > 延迟）:');
+    console.log(
+      cnUser
+        ? '播放源排序结果（大陆：可播放 > 无广告 > 速度 > 延迟）:'
+        : '播放源排序结果（可播放 > 无广告 > 画质 > 速度 > 延迟）:'
+    );
     ranked.forEach((result, index) => {
       console.log(
         `${index + 1}. ${result.source.source_name} - ${adLabel(
